@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { Users, GraduationCap, BookMarked, BookOpen } from 'lucide-react';
+import { StatCard, Card, CardHeader, CardTitle } from '@/components/ui/Card';
+import { PageSkeleton } from '@/components/ui/Loading';
+import { Users, GraduationCap, BookMarked, BookOpen, ArrowRight, School, UserCheck } from 'lucide-react';
+import Link from 'next/link';
 
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState({ teachers: 0, students: 0, classes: 0, subjects: 0 });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
@@ -22,73 +25,76 @@ export default function AdminDashboardPage() {
         classes: classes.count || 0,
         subjects: subjects.count || 0,
       });
+      setLoading(false);
     }
     load();
   }, []);
 
-  const cards = [
-    { label: 'Guru', value: stats.teachers, icon: Users, color: 'bg-blue-500', href: '/users' },
-    { label: 'Siswa', value: stats.students, icon: Users, color: 'bg-green-500', href: '/students' },
-    { label: 'Kelas', value: stats.classes, icon: GraduationCap, color: 'bg-purple-500', href: '/classes' },
-    { label: 'Mapel', value: stats.subjects, icon: BookMarked, color: 'bg-orange-500', href: '/subjects' },
+  if (loading) return <PageSkeleton />;
+
+  const quickLinks = [
+    { label: 'Data Kelas', href: '/classes', icon: GraduationCap, desc: 'Kelola kelas dan wali kelas' },
+    { label: 'Mata Pelajaran', href: '/subjects', icon: BookMarked, desc: 'Atur mapel dan guru pengajar' },
+    { label: 'Staff & Guru', href: '/users', icon: UserCheck, desc: 'Manajemen akun guru' },
+    { label: 'Data Siswa', href: '/students', icon: Users, desc: 'Kelola data dan kode registrasi' },
   ];
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Dashboard Admin</h1>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link key={card.label} href={card.href}>
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-gray-500">{card.label}</p>
-                    <p className="text-3xl font-bold text-gray-900 mt-1">{card.value}</p>
-                  </div>
-                  <div className={`${card.color} p-3 rounded-lg`}>
-                    <Icon className="text-white" size={24} />
-                  </div>
-                </div>
-              </div>
-            </Link>
-          );
-        })}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Dashboard Admin</h1>
+          <p className="page-subtitle">Selamat datang di panel administrasi Tugasmu</p>
+        </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Akses Cepat</h2>
-          <div className="space-y-3">
-            <Link href="/classes" className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50">
-              <GraduationCap className="text-purple-500" size={20} />
-              <span>Kelola Kelas</span>
-            </Link>
-            <Link href="/subjects" className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50">
-              <BookMarked className="text-orange-500" size={20} />
-              <span>Kelola Mata Pelajaran</span>
-            </Link>
-            <Link href="/users" className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50">
-              <Users className="text-blue-500" size={20} />
-              <span>Kelola Staff / Guru</span>
-            </Link>
-            <Link href="/students" className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50">
-              <Users className="text-green-500" size={20} />
-              <span>Kelola Siswa</span>
-            </Link>
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <StatCard label="Guru" value={stats.teachers} icon={Users} color="bg-blue-500" href="/users" />
+        <StatCard label="Siswa" value={stats.students} icon={School} color="bg-green-500" href="/students" />
+        <StatCard label="Kelas" value={stats.classes} icon={GraduationCap} color="bg-purple-500" href="/classes" />
+        <StatCard label="Mapel" value={stats.subjects} icon={BookMarked} color="bg-orange-500" href="/subjects" />
+      </div>
+
+      {/* Quick Links */}
+      <div className="mt-8">
+        <h2 className="text-lg font-semibold text-gray-900 mb-4">Akses Cepat</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {quickLinks.map((link) => {
+            const Icon = link.icon;
+            return (
+              <Link key={link.href} href={link.href}>
+                <Card hover className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
+                    <Icon className="text-primary" size={24} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-gray-900">{link.label}</p>
+                    <p className="text-sm text-muted-foreground">{link.desc}</p>
+                  </div>
+                  <ArrowRight size={18} className="text-muted-foreground shrink-0" />
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Info Card */}
+      <Card className="mt-8 bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-100">
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shrink-0">
+            <BookOpen className="text-white" size={20} />
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900">Tip: Kelola Master Data</h3>
+            <p className="text-sm text-muted-foreground mt-1">
+              Pastikan data kelas, mata pelajaran, guru, dan siswa sudah terisi sebelum mulai membuat tugas.
+              Siswa login menggunakan kode registrasi yang bisa dicetak dari halaman data siswa.
+            </p>
           </div>
         </div>
-
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Informasi</h2>
-          <p className="text-gray-600">
-            Selamat datang di panel admin. Anda dapat mengelola data master:
-            guru, siswa, kelas, dan mata pelajaran.
-          </p>
-        </div>
-      </div>
+      </Card>
     </div>
   );
 }

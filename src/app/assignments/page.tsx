@@ -4,8 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getAssignments, getCurrentProfile } from '@/lib/api';
 import { formatDate, getTimeRemaining, getAssignmentTypeLabel } from '@/lib/utils';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { TableSkeleton } from '@/components/ui/Loading';
+import { EmptyState } from '@/components/ui/EmptyState';
 import type { Profile, VAssignment } from '@/types/database';
-import { Plus, ExternalLink } from 'lucide-react';
+import { Plus, BookOpen, ExternalLink, Clock, AlertCircle } from 'lucide-react';
 
 export default function AssignmentsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -23,86 +27,83 @@ export default function AssignmentsPage() {
     load();
   }, []);
 
-  if (loading) return <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mt-20" />;
+  if (loading) return <TableSkeleton rows={6} />;
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Daftar Tugas</h1>
-          <p className="text-gray-500 mt-1">
+          <h1 className="page-title">Daftar Tugas</h1>
+          <p className="page-subtitle">
             {!profile ? 'Lihat dan kumpulkan tugas' :
-             profile?.role === 'guru' ? 'Kelola tugas yang Anda berikan' :
+             profile.role === 'guru' ? 'Kelola tugas yang Anda berikan' :
              'Semua tugas yang terdaftar'}
           </p>
         </div>
-        {profile && (profile?.role === 'guru' || profile?.role === 'admin') && (
-          <Link
-            href="/assignments/new"
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            <Plus size={18} />
-            Tugas Baru
+        {profile && (profile.role === 'guru' || profile.role === 'admin') && (
+          <Link href="/assignments/new">
+            <Button icon={<Plus size={16} />}>Tugas Baru</Button>
           </Link>
         )}
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="table-wrap">
         {assignments.length === 0 ? (
-          <p className="text-gray-500 text-center py-12">Belum ada tugas</p>
+          <EmptyState
+            icon={BookOpen}
+            title="Belum ada tugas"
+            description="Tugas yang dibuat akan muncul di sini"
+            action={
+              profile && (profile.role === 'guru' || profile.role === 'admin') ? (
+                <Link href="/assignments/new"><Button variant="outline" size="sm" icon={<Plus size={14} />}>Buat Tugas</Button></Link>
+              ) : null
+            }
+          />
         ) : (
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Judul</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Kelas</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Mapel</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Tipe</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Guru</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Tenggat</th>
-                <th className="text-left p-4 text-sm font-medium text-gray-500">Status</th>
-                <th className="text-right p-4 text-sm font-medium text-gray-500">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {assignments.map((a) => {
-                const pastDue = new Date(a.deadline) < new Date();
-                return (
-                  <tr key={a.id} className="hover:bg-gray-50">
-                    <td className="p-4">
-                      <p className="font-medium text-gray-900">{a.title}</p>
-                    </td>
-                    <td className="p-4 text-gray-600">{a.class_name}</td>
-                    <td className="p-4 text-gray-600">{a.subject_name}</td>
-                    <td className="p-4">
-                      <span className="inline-flex px-2 py-1 text-xs font-medium rounded-full bg-purple-100 text-purple-700">
-                        {getAssignmentTypeLabel(a.type)}
-                      </span>
-                    </td>
-                    <td className="p-4 text-gray-600">{a.teacher_name}</td>
-                    <td className="p-4">
-                      <p className="text-sm text-gray-600">{formatDate(a.deadline)}</p>
-                    </td>
-                    <td className="p-4">
-                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                        pastDue ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-                      }`}>
-                        {pastDue ? 'Ditutup' : getTimeRemaining(a.deadline)}
-                      </span>
-                    </td>
-                    <td className="p-4 text-right">
-                      <Link
-                        href={`/assignments/${a.id}`}
-                        className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-500"
-                      >
-                        Detail <ExternalLink size={14} />
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="table-header">
+                <tr>
+                  <th>Judul</th>
+                  <th>Kelas</th>
+                  <th>Mapel</th>
+                  <th>Tipe</th>
+                  <th>Guru</th>
+                  <th>Tenggat</th>
+                  <th>Status</th>
+                  <th className="text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="table-body">
+                {assignments.map((a) => {
+                  const pastDue = new Date(a.deadline) < new Date();
+                  return (
+                    <tr key={a.id}>
+                      <td className="font-medium text-gray-900">{a.title}</td>
+                      <td className="text-muted-foreground">{a.class_name}</td>
+                      <td className="text-muted-foreground">{a.subject_name}</td>
+                      <td>
+                        <span className="badge-purple">{getAssignmentTypeLabel(a.type)}</span>
+                      </td>
+                      <td className="text-muted-foreground">{a.teacher_name}</td>
+                      <td className="text-muted-foreground whitespace-nowrap">{formatDate(a.deadline)}</td>
+                      <td>
+                        <span className={pastDue ? 'badge-red' : 'badge-green'}>
+                          {pastDue ? 'Ditutup' : getTimeRemaining(a.deadline)}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        <Link href={`/assignments/${a.id}`}
+                          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-primary/80">
+                          Detail <ExternalLink size={14} />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
