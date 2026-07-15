@@ -3,33 +3,58 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCurrentProfile } from '@/lib/api';
-import type { StaffRole } from '@/types/database';
-import type { Profile } from '@/types/database';
+import { supabase } from '@/lib/supabase';
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState('Memuat...');
 
   useEffect(() => {
-    getCurrentProfile().then((profile: Profile | null) => {
-      if (profile?.role === 'admin') {
+    async function run() {
+      const { data: { user } } = await supabase.auth.getUser();
+
+      if (!user) {
+        const cookie = document.cookie.split(';').find(c => c.trim().startsWith('student_token='));
+        if (cookie) {
+          router.replace('/dashboard/student');
+          return;
+        }
+        router.replace('/login');
+        return;
+      }
+
+      const metaRole = (user.user_metadata?.role as string) || '';
+
+      if (metaRole === 'admin') {
         router.replace('/dashboard/admin');
-      } else if (profile?.role === 'guru') {
+      } else if (metaRole === 'guru') {
         router.replace('/dashboard/teacher');
       } else {
-        // Cek apakah student login via session
-        setLoading(false);
+        try {
+          const profile: any = await getCurrentProfile();
+          if (profile?.role === 'admin') {
+            router.replace('/dashboard/admin');
+          } else if (profile?.role === 'guru') {
+            router.replace('/dashboard/teacher');
+          } else {
+            router.replace('/dashboard/teacher');
+          }
+        } catch {
+          router.replace('/dashboard/teacher');
+        }
       }
-    });
+    }
+    run();
   }, [router]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+  return (
+    <div className="flex items-center justify-center min-h-[60vh]">
+      <div className="text-center">
+        <div className="relative">
+          <div className="w-12 h-12 border-4 border-blue-200 rounded-full animate-spin border-t-blue-600 mx-auto" />
+        </div>
+        <p className="mt-4 text-sm text-gray-500 font-medium">{msg}</p>
       </div>
-    );
-  }
-
-  return null;
+    </div>
+  );
 }

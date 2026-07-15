@@ -28,15 +28,23 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
 
-    const { error: err } = await staffLogin(email, password);
+    const { data, error: err } = await staffLogin(email, password);
     if (err) {
       setError(err.message === 'Invalid login credentials'
         ? 'Email atau password salah'
         : err.message
       );
       setLoading(false);
+      return;
+    }
+
+    const role = data?.role || '';
+    if (role === 'admin') {
+      router.replace('/dashboard/admin');
+    } else if (role === 'guru') {
+      router.replace('/dashboard/teacher');
     } else {
-      router.push('/dashboard');
+      router.replace('/dashboard');
     }
   }
 

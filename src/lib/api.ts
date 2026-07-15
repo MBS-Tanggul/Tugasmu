@@ -1,8 +1,9 @@
 import { supabase } from './supabase';
 import type {
-  Profile, Class, Subject, Student, TeacherSubject,
+  Profile, Class, Subject, Student, TeacherSubject, SubjectAssignment,
   Assignment, Submission, Attachment, QuizQuestion, QuizOption, QuizAnswer,
-  VAssignment, VSubmission
+  VAssignment, VSubmission, AcademicYear, GradeLevel, VClass, VSubject,
+  VStudent, VSubjectAssignment, VProfile
 } from '@/types/database';
 
 // ==================== AUTH (Custom — Students) ====================
@@ -31,7 +32,26 @@ export async function studentLogin(kodeReg: string, pin: string) {
 
 export async function staffLogin(email: string, password: string) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  return { data, error };
+  if (error) return { data: null, error };
+
+  const user = data.user;
+  let role = (user?.user_metadata?.role as string) || '';
+
+  // Fallback: coba ambil dari profiles kalau metadata kosong
+  if (!role && user) {
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .single();
+      role = profile?.role || '';
+    } catch {
+      // profiles query gagal — role tetap kosong
+    }
+  }
+
+  return { data: { ...data, role }, error: null };
 }
 
 export async function signOut() {
@@ -355,5 +375,172 @@ export async function createAttachment(
     .insert(attachment)
     .select()
     .single();
+  return { data, error };
+}
+
+// ==================== ACADEMIC YEAR ====================
+export async function getAcademicYears(): Promise<AcademicYear[]> {
+  const { data } = await supabase
+    .from('academic_years')
+    .select('*')
+    .order('start_date', { ascending: false });
+  return data || [];
+}
+
+export async function getActiveAcademicYear(): Promise<AcademicYear | null> {
+  const { data } = await supabase
+    .from('academic_years')
+    .select('*')
+    .eq('is_active', true)
+    .maybeSingle();
+  return data;
+}
+
+export async function createAcademicYear(ay: Omit<AcademicYear, 'id' | 'created_at' | 'updated_at'>) {
+  const { data, error } = await supabase
+    .from('academic_years')
+    .insert(ay)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function updateAcademicYear(id: string, updates: Partial<AcademicYear>) {
+  const { data, error } = await supabase
+    .from('academic_years')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function deleteAcademicYear(id: string) {
+  const { error } = await supabase.from('academic_years').delete().eq('id', id);
+  return { error };
+}
+
+export async function setActiveAcademicYear(id: string) {
+  await supabase.from('academic_years').update({ is_active: false }).neq('id', id);
+  const { data, error } = await supabase
+    .from('academic_years')
+    .update({ is_active: true })
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+// ==================== GRADE LEVEL ====================
+export async function getGradeLevels(): Promise<GradeLevel[]> {
+  const { data } = await supabase
+    .from('grade_levels')
+    .select('*')
+    .order('order_index');
+  return data || [];
+}
+
+export async function createGradeLevel(gl: Omit<GradeLevel, 'id' | 'created_at'>) {
+  const { data, error } = await supabase
+    .from('grade_levels')
+    .insert(gl)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function updateGradeLevel(id: string, updates: Partial<GradeLevel>) {
+  const { data, error } = await supabase
+    .from('grade_levels')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function deleteGradeLevel(id: string) {
+  const { error } = await supabase.from('grade_levels').delete().eq('id', id);
+  return { error };
+}
+
+// ==================== CLASSES (Enhanced) ====================
+export async function getClassesWithDetails(academicYearId?: string): Promise<VClass[]> {
+  let query = supabase
+    .from('classes')
+    .select(`
+      *,
+      grade_level:grade_levels(*),
+      academic_year:academic_years(*),
+      wali_kelas:profiles(nama),
+      students:students(count)
+    `)
+    .order('nama_kelas');
+
+  if (academicYearId) query = query.eq('academic_year_id', academicYearId);
+
+  const { data } = await query;
+  return (data || []).map(cls => ({
+    ...cls,
+    grade_level_name: cls.grade_level?.name,
+    grade_level_code: cls.grade_level?.code,
+    academic_year_name: cls.academic_year?.name,
+    wali_kelas_nama: cls.wali_kelas?.nama,
+    student_count: cls.students?.[0]?.count || 0,
+  }));
+}
+export async function getSubjectAssignments(academicYearId?: string): Promise<VSubjectAssignment[]> {
+  let query = supabase
+    .from('subject_assignments')
+    .select(`
+      *,
+      subject:subjects(nama_mapel),
+      teacher:profiles(nama),
+      class:classes(nama_kelas),
+      academic_year:academic_years(name)
+    `)
+    .order('created_at', { ascending: false });
+
+  if (academicYearId) query = query.eq('academic_year_id', academicYearId);
+
+  const { data } = await query;
+  return (data || []).map(sa => ({
+    ...sa,
+    subject_name: sa.subject?.nama_mapel,
+    teacher_name: sa.teacher?.nama,
+    class_name: sa.class?.nama_kelas,
+    academic_year_name: sa.academic_year?.name,
+  }));
+}
+
+export async function createSubjectAssignment(sa: Omit<SubjectAssignment, 'id' | 'created_at' | 'updated_at'>) {
+  const { data, error } = await supabase
+    .from('subject_assignments')
+    .insert(sa)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function updateSubjectAssignment(id: string, updates: Partial<SubjectAssignment>) {
+  const { data, error } = await supabase
+    .from('subject_assignments')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+export async function deleteSubjectAssignment(id: string) {
+  const { error } = await supabase.from('subject_assignments').delete().eq('id', id);
+  return { error };
+}
+
+export async function bulkCreateStudents(students: Omit<Student, 'id' | 'created_at' | 'updated_at'>[]) {
+  const { data, error } = await supabase
+    .from('students')
+    .insert(students)
+    .select();
   return { data, error };
 }
