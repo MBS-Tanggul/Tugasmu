@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const protectedRoutes = [
   '/dashboard', '/assignments', '/submissions',
-  '/classes', '/subjects', '/users', '/students'
+  '/classes', '/subjects', '/users', '/students', '/exam'
 ];
 const authRoutes = ['/login', '/register', '/forgot-password'];
 

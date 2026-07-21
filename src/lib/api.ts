@@ -349,6 +349,130 @@ export async function getQuizAnswers(submissionId: string): Promise<QuizAnswer[]
   return data || [];
 }
 
+// Get questions with options in one call
+export async function getQuizQuestionsWithOptions(assignmentId: string): Promise<(QuizQuestion & { options: QuizOption[] })[]> {
+  const { data: questions } = await supabase
+    .from('quiz_questions')
+    .select('*')
+    .eq('assignment_id', assignmentId)
+    .order('urutan');
+
+  if (!questions) return [];
+
+  const questionsWithOptions = await Promise.all(
+    questions.map(async (q) => {
+      const options = await getQuizOptions(q.id);
+      return { ...q, options };
+    })
+  );
+
+  return questionsWithOptions;
+}
+
+// Submit quiz: creates submission + quiz_answers, auto-calculates score for pilihan_ganda
+export async function submitQuiz(
+  assignmentId: string,
+  studentId: string,
+  answers: { question_id: string; selected_option_id: string | null; answer_text?: string | null }[],
+  tipeTugas: string
+) {
+  // 1. Create submission
+  const { data: submission, error: subError } = await supabase
+    .from('submissions')
+    .insert({
+      assignment_id: assignmentId,
+      student_id: studentId,
+      submitted_at: new Date().toISOString(),
+      status: 'sudah_kumpul',
+      jawaban_text: null,
+      file_url: null,
+      file_name: null,
+    })
+    .select()
+    .single();
+
+  if (subError || !submission) return { data: null, error: subError || new Error('Gagal membuat submission') };
+
+  // 2. For pilihan_ganda, fetch correct options to calculate score
+  let totalPoin = 0;
+  let maxPoin = 0;
+
+  if (tipeTugas === 'pilihan_ganda') {
+    const { data: questions } = await supabase
+      .from('quiz_questions')
+      .select('*, quiz_options(*)')
+      .eq('assignment_id', assignmentId);
+
+    if (questions) {
+      for (const answer of answers) {
+        const question = questions.find(q => q.id === answer.question_id);
+        if (!question) continue;
+
+        const correctOption = (question.quiz_options as any[]).find((o: any) => o.is_correct);
+        const isCorrect = answer.selected_option_id === correctOption?.id;
+        const poin = isCorrect ? (question.poin || 0) : 0;
+
+        totalPoin += poin;
+        maxPoin += question.poin || 0;
+      }
+    }
+  }
+
+  // For essay, don't auto-calculate
+  const nilai = tipeTugas === 'pilihan_ganda' ? (maxPoin > 0 ? Math.round((totalPoin / maxPoin) * 100) : null) : null;
+  const status = tipeTugas === 'pilihan_ganda' ? 'sudah_dinilai' : 'sudah_kumpul';
+
+  // 3. Insert quiz_answers
+  const quizAnswers = answers.map(a => ({
+    submission_id: submission.id,
+    question_id: a.question_id,
+    selected_option_id: a.selected_option_id,
+    answer_text: a.answer_text || null,
+    is_correct: false, // will be updated below
+    poin_diperoleh: 0,
+  }));
+
+  const { data: insertedAnswers, error: ansError } = await supabase
+    .from('quiz_answers')
+    .insert(quizAnswers)
+    .select();
+
+  if (ansError) return { data: null, error: ansError };
+
+  // 4. Update quiz_answers with is_correct for pilihan_ganda
+  if (tipeTugas === 'pilihan_ganda') {
+    const { data: questions } = await supabase
+      .from('quiz_questions')
+      .select('*, quiz_options(*)')
+      .eq('assignment_id', assignmentId);
+
+    if (questions && insertedAnswers) {
+      for (const insertedAns of insertedAnswers) {
+        const question = questions.find(q => q.id === insertedAns.question_id);
+        if (!question) continue;
+        const correctOption = (question.quiz_options as any[]).find((o: any) => o.is_correct);
+        const isCorrect = insertedAns.selected_option_id === correctOption?.id;
+        const poin = isCorrect ? (question.poin || 0) : 0;
+
+        await supabase
+          .from('quiz_answers')
+          .update({ is_correct: isCorrect, poin_diperoleh: poin })
+          .eq('id', insertedAns.id);
+      }
+    }
+  }
+
+  // 5. Update submission with nilai and status
+  if (nilai !== null) {
+    await supabase
+      .from('submissions')
+      .update({ nilai, status })
+      .eq('id', submission.id);
+  }
+
+  return { data: { ...submission, nilai, status }, error: null };
+}
+
 // ==================== ATTACHMENTS ====================
 export async function uploadFile(
   bucket: string,
